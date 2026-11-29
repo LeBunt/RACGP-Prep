@@ -5,9 +5,11 @@
    at start-up for units the person already has progress in, otherwise when they open the unit or pick it for a session. */
 const CARDS=window.AKT_CARDS=[], QS=window.AKT_QUESTIONS=[];window.AKT_NOTES=[];
 const INDEX=(window.AKT_INDEX&&window.AKT_INDEX.units)||[];
+/* Images: files in img/, listed in data/index.js with author, licence and source. A notes block {fig:{img,cap}} or a question field im:[ids] shows one. */
+const IMG=(window.AKT_INDEX&&window.AKT_INDEX.img)||{};
 const TOPICS=[], CARD={}, QBY={}, LOADED={};
 window.AKT_UNIT=function(d){if(LOADED[d.unit])return;LOADED[d.unit]=true;
-  (d.notes||[]).forEach(n=>window.AKT_NOTES.push(n));(d.cards||[]).forEach(c=>{CARDS.push(c);CARD[c.id]=c});(d.questions||[]).forEach(q=>{QS.push(q);QBY[q.id]=q});TOPICS.push(d.unit)};
+  (d.notes||[]).forEach(n=>window.AKT_NOTES.push(n));(d.cards||[]).forEach(c=>{CARDS.push(c);CARD[c.id]=c});(d.questions||[]).forEach(q=>{QS.push(q);QBY[q.id]=q});TOPICS.push(d.unit);setTimeout(()=>keepImages(d),4000)};
 function unitMeta(u){return INDEX.find(x=>x.unit===u)}
 function idUnit(id){const p=(String(id).match(/^[a-z]+/i)||[""])[0];return INDEX.find(x=>(x.prefix||[]).includes(p))}
 function idLoaded(id){const m=idUnit(id);return !m||!!LOADED[m.unit]}
@@ -16,7 +18,7 @@ function loadUnit(u){const m=unitMeta(u);if(!m||LOADED[u])return Promise.resolve
 function loadUnits(list){return Promise.all((list||[]).map(loadUnit))}
 function openUnit(u,then){loadUnit(u).then(then,()=>{alertBar("Could not load "+u+". Check your connection and try again.")})}
 function alertBar(msg){const a=document.getElementById("app");if(!a)return;const e=document.createElement("div");e.className="panel";e.setAttribute("role","alert");e.textContent=msg;a.insertBefore(e,a.firstChild);setTimeout(()=>e.remove(),6000)}
-const LKEY="akt-practice-v1", DAY=864e5, VERSION="4.29";
+const LKEY="akt-practice-v1", DAY=864e5, VERSION="4.30";
 const PACE={akt:96e3,kfp:205e3}; // exam time per question: 240 min / 150 and 240 min / 70
 const NUMWORD=["","ONE","TWO","THREE","FOUR","FIVE","SIX"];
 
@@ -126,6 +128,7 @@ function stemNodes(q){const out=[];String(q.s||"").split(/\n\n+/).forEach(t=>out
     if(kids.length)out.push(h("div",{class:"blks"},kids));
     if(q.tb)out.push(h("div",{class:"tablewrap"},[h("table",{class:"res"},[h("thead",{},[h("tr",{},q.tb.h.map(c=>h("th",{text:c})))]),h("tbody",{},q.tb.r.map(r=>h("tr",{},r.map(c=>h("td",{text:c})))))])]));
     if(q.s2)String(q.s2).split(/\n\n+/).forEach(t=>out.push(h("p",{class:"stem",text:t})))}
+  (q.im||[]).forEach(id=>{const f=figNode(id,null,true);if(f)out.push(f)});
   return out}
 function srcNode(q){return q.src&&q.src.length?h("p",{class:"muted sm src",text:"Sources: "+q.src.join("; ")+(q.v?" ("+q.v+")":"")}):null}
 function maxPts(q){return q.sc.slice().sort((a,b)=>b-a).slice(0,q.n).reduce((a,b)=>a+b,0)}
@@ -223,6 +226,7 @@ function noteBlock(b){
   if(b.p)return h("p",{class:"np"},rich(b.p));
   if(b.ul)return h("ul",{class:"nul"},b.ul.map(x=>h("li",{},rich(x,true))));
   if(b.key)return h("div",{class:"key"},[h("b",{text:"Take-home"})].concat(rich(b.key)));
+  if(b.fig)return figNode(b.fig.img,b.fig.cap);
   if(b.tb){const H=b.tb.h,R=b.tb.r,n=H.length;
     /* Tables stay tables on a phone. Column widths follow how much text each column holds, so the wordy column gets the room.
        A table too heavy to fit (three or more wordy columns) keeps a readable minimum width and scrolls sideways, first column pinned. */
@@ -274,7 +278,7 @@ function vNotes(app){
     if(!all.length){app.appendChild(h("div",{class:"panel"},[h("p",{text:"No notes yet."})]));return}
     if(!unitOpen){const box=h("input",{type:"search",class:"nsearch",placeholder:"Search all notes","aria-label":"Search all notes",value:noteQuery||""}),out=h("div",{class:"nresults"});
       const run=()=>{noteQuery=box.value;const q=box.value.trim().toLowerCase();out.innerHTML="";if(q.length<2)return;const hits=[];
-        all.forEach(n=>n.sections.forEach(s=>{const txt=[s.h].concat(s.body.map(b=>b.p||b.key||(b.ul?b.ul.join(" · "):"")||(b.tb?b.tb.r.map(r=>r.join(" – ")).join(" · "):""))).join(" · ");const i=txt.toLowerCase().indexOf(q);if(i>=0&&hits.length<30)hits.push({n,s,snip:(i>50?"…":"")+txt.slice(Math.max(0,i-50),i+90)+"…"})}));
+        all.forEach(n=>n.sections.forEach(s=>{const txt=[s.h].concat(s.body.map(b=>b.p||b.key||(b.ul?b.ul.join(" · "):"")||(b.tb?b.tb.r.map(r=>r.join(" – ")).join(" · "):"")||(b.fig?b.fig.cap:""))).join(" · ");const i=txt.toLowerCase().indexOf(q);if(i>=0&&hits.length<30)hits.push({n,s,snip:(i>50?"…":"")+txt.slice(Math.max(0,i-50),i+90)+"…"})}));
         if(!hits.length){out.appendChild(h("p",{class:"muted sm",text:"No matches."}));return}
         hits.forEach(x=>out.appendChild(h("button",{class:"btn nhit",onclick:()=>openNote(x.n.id+"#"+x.s.id)},[h("b",{text:x.n.title+" › "+x.s.h}),h("span",{text:x.snip})])))};
       box.addEventListener("input",run);app.appendChild(h("div",{class:"panel"},[box,out]));if(noteQuery)run()}
@@ -430,7 +434,7 @@ function flagRow(q){const cur=loadFlags()[q.id];const n=()=>Object.keys(loadFlag
     (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>{status.textContent="Copied "+n()+" flags. Paste them into the chat."}).catch(()=>{status.textContent=txt})}});
   return h("div",{class:"flagrow"},[inp,h("div",{class:"row"},[btn,copy,status]),h("div",{style:"margin-top:6px"},[reportLink("Question "+q.id,"Report an error in this question")])])}
 function feedback(q,a,rerender){
-  return h("div",{class:"panel"},[verdict(q,a),h("p",{class:"explain",text:q.e}),srcNode(q),noteLink(q),
+  return h("div",{class:"panel"},[verdict(q,a),h("p",{class:"explain",text:q.e}),srcNode(q),(q.im||[]).filter(id=>IMG[id]).length?h("p",{class:"muted sm src"},(q.im||[]).filter(id=>IMG[id]).reduce((a,id)=>a.concat(creditNodes(IMG[id],true),[" "]),[])):null,noteLink(q),
     q.k?h("div",{class:"key"},[h("b",{text:"Take-home"}),q.k]):null,
     h("div",{class:"muted sm",style:"margin-top:8px",text:q.t+" · "+q.l}),flagRow(q),linkedBlock(q,!a.ok,rerender)]);
 }
@@ -550,8 +554,26 @@ function vReview(app){
       h("button",{class:"btn "+x[1],onclick:()=>{grade(id,i);shown=false;reviewed++;render();window.scrollTo(0,0)}},[x[0],h("small",{text:fmtIvl(pv[i])})])))]);}
 }
 function imgSrc(n){return (window.AKT_IMG&&window.AKT_IMG[n])||"img/"+n}
-function zoom(src){const z=$("#zoom");$("#zoomimg").src=src;z.classList.remove("hide");$("#zoomclose").focus()}
+function zoom(src,alt){const z=$("#zoom"),i=$("#zoomimg");i.src=src;i.alt=alt||"";i.classList.toggle("fit",alt!==undefined);z.setAttribute("aria-label",alt!==undefined?"Image, enlarged":"Summary notes, enlarged");z.classList.remove("hide");$("#zoomclose").focus()}
 function unzoom(){$("#zoom").classList.add("hide")}
+/* Credit line: author, licence and source, as the licences ask. In a question stem the source link waits until the answer is shown, because the file name can give the diagnosis away. */
+function creditNodes(m,full){const a=(href,text)=>h("a",{href,target:"_blank",rel:"noopener",text});
+  const out=["Image: "+String(m.by).replace(/\.$/,"")+(full&&m.cr?". "+m.cr:"")+". ",m.lu?a(m.lu,m.lic):m.lic];
+  if(full){out.push(", via ",a(m.src,m.via||"source"),". "+m.ch+".")}else out.push(".");
+  return out}
+function figNode(id,cap,stem){const m=IMG[id];if(!m)return null;const src="img/"+m.f,alt=stem?(m.sa||"Image for this question"):m.alt;
+  return h("figure",{class:"fig"+(stem?" stemfig":"")},[
+    h("button",{class:"figbtn",type:"button","aria-label":"Enlarge image: "+alt,onclick:()=>zoom(src,alt)},[h("img",{class:"figimg",src,alt,width:m.w,height:m.h,loading:"lazy",onerror:function(){const f=this.closest(".fig");if(f)f.classList.add("noimg")}})]),
+    h("figcaption",{},[cap?h("span",{class:"figcap"},rich(cap)):null,h("span",{class:"figmiss",text:"Image not available offline yet."}),h("span",{class:"figcr"},creditNodes(m,!stem))])])}
+function unitImages(d){const ids=new Set();(d.notes||[]).forEach(n=>n.sections.forEach(s=>s.body.forEach(b=>{if(b.fig)ids.add(b.fig.img)})));(d.questions||[]).forEach(q=>(q.im||[]).forEach(i=>ids.add(i)));return [...ids].filter(i=>IMG[i])}
+/* Once a unit is open, fetch its images in the background so the notes work offline. Skipped on a data-saver connection; the service worker keeps what is fetched. */
+function keepImages(d){try{if(!("caches" in window)||!navigator.onLine||(navigator.connection&&navigator.connection.saveData)||!/^https?:$/.test(location.protocol))return;
+  const list=unitImages(d);if(!list.length)return;
+  caches.open("akt-data").then(async c=>{for(const i of list){const u="img/"+IMG[i].f;try{if(!(await c.match(u))){const r=await fetch(u);if(r&&r.ok)await c.put(u,r)}}catch(e){return}}}).catch(()=>{})}catch(e){}}
+function creditsPanel(){const ids=Object.keys(IMG);if(!ids.length)return null;
+  return h("div",{class:"panel"},[h("h2",{text:"Image credits"}),h("div",{class:"prose sm"},[
+    h("p",{text:"Photographs and X-rays come from Wikimedia Commons and open-access journals. Each belongs to its author and is used under the licence shown, whole and unaltered apart from resizing and re-saving as JPEG. Those licences cover the images only, not the app's text."})]),
+    h("details",{class:"credits"},[h("summary",{text:"All "+ids.length+" images"}),h("ul",{class:"crlist"},ids.map(i=>h("li",{},[h("b",{text:IMG[i].alt+" "})].concat(creditNodes(IMG[i],true)))))])])}
 
 /* ---------- deck browser ---------- */
 let df={t:"",l:"",s:"all",q:"",lim:60};
@@ -614,6 +636,7 @@ function vMore(app){
   app.appendChild(h("div",{class:"panel"},[h("h2",{text:"Backup"}),h("div",{class:"prose sm muted"},[h("p",{text:"Progress is stored in this browser only. A backup is a small text file you can keep, or use to move your progress to another device."})]),backupBlock()]));
   app.appendChild(h("div",{class:"panel"},[h("h2",{text:"About"}),h("div",{class:"prose sm"},[h("p",{text:DISCLAIMER}),
     h("p",{},["Each notes page lists its sources and when they were last checked. Found a mistake? ",reportLink("the app in general","Report it here"),"."])])]));
+  const cp=creditsPanel();if(cp)app.appendChild(cp);
   app.appendChild(h("div",{class:"panel"},[h("h2",{text:"Install"}),h("div",{class:"prose sm"},[
     h("p",{text:"iPhone and iPad: open in Safari, tap Share, then Add to Home Screen. Android and desktop Chrome or Edge: use Install app in the browser menu. Installed, it works offline and keeps its data."})])]));
   app.appendChild(h("div",{class:"panel"},[h("h2",{text:"About"}),h("div",{class:"prose sm"},[
